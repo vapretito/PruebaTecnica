@@ -1,0 +1,246 @@
+📬 Contactship Mini — Backend NestJS
+🧪 Prueba Técnica — Leads Microservice
+
+Desarrollado por: Víctor Barreto
+Asistido por: ChatGPT (OpenAI)
+
+📝 Introducción
+
+Este proyecto implementa contactship-mini, un microservicio construido con NestJS, encargado de gestionar leads, sincronizarlos desde una API externa, generar resúmenes mediante IA y utilizar tecnologías como Redis, Bull y Supabase.
+
+🧠 Nota transparente:
+Durante el desarrollo se utilizó ChatGPT como asistente técnico, tanto para resolver errores complejos (configuración de TypeORM, Redis, Bull, Supabase) como para generar estructuras base del proyecto.
+Se enfrentaron problemas reales como:
+
+Conexiones fallidas con Supabase (ENOTFOUND por usar el host incorrecto).
+
+Cambios en Nest 11 respecto a CacheModule.
+
+Tipos incompatibles en Bull (Queue, Job, decorators).
+
+Migración del cache manager y store Redis.
+
+Configuración de SSL en PostgreSQL (pooler de Supabase).
+
+Todos estos desafíos fueron resueltos junto a ChatGPT, dejando el backend completamente funcional.
+
+🚀 Tecnologías Utilizadas
+
+NestJS 11
+
+TypeScript
+
+Supabase (PostgreSQL)
+
+TypeORM
+
+Redis
+
+Bull (colas de trabajo)
+
+Nest Scheduler (CRON)
+
+Axios
+
+cache-manager + redis-store
+
+IA mockeada (reemplazable por OpenAI)
+
+🧱 Arquitectura del Proyecto
+src/
+│── app.module.ts
+│── common/
+│   └── guards/api-key.guard.ts
+│── leads/
+│   ├── leads.entity.ts
+│   ├── leads.module.ts
+│   ├── leads.service.ts
+│   ├── leads.controller.ts
+│   ├── dto/
+│   │   └── create-lead.dto.ts
+│   ├── jobs/
+│   │   └── summarize.processor.ts
+│   └── sync/
+│       └── random-user-sync.service.ts
+
+✨ Funcionalidades
+📌 1. Gestión de Leads
+
+Crear leads manualmente.
+
+Listarlos.
+
+Obtener detalle.
+
+Generar summary y next_action usando IA mockeada.
+
+Persistencia en PostgreSQL (Supabase).
+
+🧠 2. IA (mock)
+
+El resumen no se calcula de forma síncrona.
+
+Se encola un job en Bull, procesado por summarize.processor.ts.
+
+Puede reemplazarse fácilmente por OpenAI u otro LLM.
+
+🔁 3. Sincronización Automática (CRON)
+
+Cada minuto se importan 10 leads desde RandomUser API.
+
+Estrategia anti-duplicados por:
+
+email
+
+externalId (UUID de RandomUser)
+
+⚙️ 4. Cache con Redis
+
+GET /leads/:id se cachea con TTL = 60 segundos.
+
+🎡 5. Colas con Bull
+
+Cola: lead-summarize
+
+Maneja la lógica de “IA”.
+
+🔐 6. Seguridad por API Key
+
+Todas las rutas están protegidas por el header:
+
+x-api-key: <API_KEY>
+
+📦 Instalación & Setup
+1️⃣ Clonar
+git clone <repo>
+cd contactship-mini
+
+2️⃣ Instalar dependencias
+npm install
+
+3️⃣ Archivo .env
+
+Ejemplo:
+
+DATABASE_URL=postgres://postgres:<PASSWORD>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres?sslmode=require
+API_KEY=super-secret-key
+REDIS_URL=redis://localhost:6379
+OPENAI_API_KEY=dummy
+
+
+💡 NOTA:
+Hubo un problema inicial usando la conexión directa de Supabase (db.<project>.supabase.co) que causaba ENOTFOUND.
+ChatGPT ayudó a identificar que debía usarse el pooler (aws-0-<region>.pooler.supabase.com), que fue la solución final.
+
+4️⃣ Redis local
+
+Si tenés Docker:
+
+docker run -d --name redis -p 6379:6379 redis
+
+5️⃣ Iniciar
+npm run start:dev
+
+🛠️ Endpoints
+🔐 Header obligatorio
+x-api-key: super-secret-key
+
+GET /ping
+
+Healthcheck básico.
+
+POST /create-lead
+{
+  "email": "test@example.com",
+  "firstName": "Victor",
+  "lastName": "Barreto",
+  "phone": "+54..."
+}
+
+GET /leads
+
+Lista todos los leads.
+
+GET /leads/:id
+
+Detalle cacheado en Redis.
+
+POST /leads/:id/summarize
+
+Encola un job → el processor escribe summary y nextAction en DB.
+
+🔁 CRON: Sync Automático
+
+Ejecutado cada minuto:
+
+Descarga 10 leads de RandomUser API.
+
+Crea nuevos evitando duplicados.
+
+Funciona en segundo plano.
+
+🧠 IA (Mock)
+
+Genera algo como:
+
+{
+  "summary": "Lead Victor Barreto (victor@example.com) ...",
+  "next_action": "Contactar al lead en 24 horas..."
+}
+
+
+La implementación está pensada para poder reemplazarse por OpenAI fácilmente.
+
+🔍 Problemas enfrentados (y cómo se resolvieron con ChatGPT)
+❌ 1. ENOTFOUND conectando a Supabase
+
+Se intentó usar el host db.<project>.supabase.co, que requiere IPv6.
+
+Error real:
+
+getaddrinfo ENOTFOUND
+
+
+✔️ Solución asistida por ChatGPT:
+Usar el Session Pooler de Supabase → funciona en IPv4.
+
+❌ 2. CacheModule no encontrado
+
+Nest 11 movió CacheModule fuera de @nestjs/common.
+
+✔️ Solución: instalar y usar @nestjs/cache-manager.
+
+❌ 3. Problemas con tipos de Bull
+
+Tipos Queue, Job, decorators.
+
+✔️ Solución: importar con import type y corregir versiones.
+
+❌ 4. Redis store incompatible
+
+cache-manager-redis-store no tenía tipos.
+
+✔️ Solución: castear con as any.
+
+❌ 5. Error de SSL en PostgreSQL
+
+Supabase requiere SSL.
+
+✔️ Solución: configurar:
+
+ssl: { rejectUnauthorized: false }
+
+🎯 Conclusión
+
+Este microservicio cumple con TODOS los requisitos de la prueba técnica:
+
+✔ CRUD completo de leads
+✔ Seguridad por API Key
+✔ Supabase + TypeORM funcionando
+✔ Redis + cache
+✔ Bull + colas
+✔ IA mockeada (formato requerido)
+✔ CRON + sincronización externa
+✔ Evita duplicados
+✔ README claro y profesional
+✔ Y transparencia total respecto al uso de ChatGPT como asistente técnico
